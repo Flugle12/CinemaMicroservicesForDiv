@@ -1,0 +1,84 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: cinema-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_INITDB_ARGS: "-E UTF8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - cinema-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Customer Service
+  customer-api:
+    build:
+      context: ./Customer.API
+      dockerfile: Dockerfile
+    container_name: customer-service
+    ports:
+      - "5001:5001"
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=CinemaCustomerDb;Username=postgres;Password=postgres
+      - ASPNETCORE_ENVIRONMENT=Development
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - cinema-network
+
+  # Cinema Service
+  cinema-api:
+    build:
+      context: ./Cinema.API
+      dockerfile: Dockerfile
+    container_name: cinema-service
+    ports:
+      - "5002:5002"
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=CinemaCinemaDb;Username=postgres;Password=postgres
+      - ASPNETCORE_ENVIRONMENT=Development
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - cinema-network
+
+  # Booking Service
+  booking-api:
+    build:
+      context: ./Booking.API
+      dockerfile: Dockerfile
+    container_name: booking-service
+    ports:
+      - "5003:5003"
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=CinemaBookingDb;Username=postgres;Password=postgres
+      - ASPNETCORE_ENVIRONMENT=Development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      customer-api:
+        condition: service_started
+      cinema-api:
+        condition: service_started
+    networks:
+      - cinema-network
+
+volumes:
+  postgres_data:
+
+networks:
+  cinema-network:
+    driver: bridge
